@@ -14,15 +14,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "設備CM管理アプリ",
-  description: "設備のチェック項目管理と打合せメモからの未確認事項抽出",
+  title: "病院CM基本構想支援アプリ",
+  description: "打合せメモをAIが解析し、未確認事項・確認漏れ・リスク・次回確認事項を自動抽出",
 };
 
 const NAV_LINKS = [
-  { href: "/", label: "ダッシュボード" },
-  { href: "/equipment", label: "設備・チェック項目" },
-  { href: "/memos", label: "打合せメモ" },
-  { href: "/unconfirmed", label: "未確認事項一覧" },
+  { href: "/", label: "案件一覧" },
+  { href: "/projects/new", label: "案件登録" },
+  { href: "/check-items", label: "チェック項目管理" },
 ];
 
 export default function RootLayout({
@@ -38,7 +37,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
         <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-3">
-            <span className="text-lg font-semibold">設備CM管理</span>
+            <span className="text-lg font-semibold">病院CM基本構想支援</span>
             <nav className="flex flex-wrap gap-1">
               {NAV_LINKS.map((link) => (
                 <Link
