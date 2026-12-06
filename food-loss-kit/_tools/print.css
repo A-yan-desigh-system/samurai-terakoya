@@ -1,0 +1,5 @@
+body{font-family:"IPAGothic","Yu Gothic","Hiragino Sans",sans-serif;font-size:10.5pt;line-height:1.7;}
+table{border-collapse:collapse;margin:6px 0;} th,td{border:1px solid #999;padding:3px 6px;font-size:9.5pt;} th{background:#e2efda;}
+pre{background:#f6f6f6;border:1px solid #ccc;padding:8px;white-space:pre-wrap;font-size:9pt;font-family:"IPAGothic",monospace;}
+blockquote{border-left:4px solid #f4b084;margin:8px 0;padding:4px 10px;background:#fff8f0;}
+h1{font-size:18pt;border-bottom:2px solid #333;} h2{font-size:14pt;border-bottom:1px solid #999;margin-top:20px;} h2{page-break-after:avoid;}
