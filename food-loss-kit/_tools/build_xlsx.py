@@ -22,6 +22,7 @@ F_AUTO = PatternFill("solid", fgColor="DDEBF7")    # 自動計算のセル（う
 F_HEAD = PatternFill("solid", fgColor="E2EFDA")    # 見出し（うすい緑）
 F_NEAR = PatternFill("solid", fgColor="FCE4D6")    # 期限の日付まで2日以内（目安）
 F_PAST = PatternFill("solid", fgColor="F4B084")    # 期限の日付を過ぎている（目安）
+F_EX = PatternFill("solid", fgColor="E7E6E6")      # 記入例（架空）の行（うすい灰色。無料版のみ）
 THIN = Side(style="thin", color="A6A6A6")
 BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 DATE_FMT = "yyyy/m/d"
@@ -179,6 +180,10 @@ def sheet_intro(wb, name, free=False, names=None):
                        "過去の週・月を見たいときだけ、日付や年・月を入れてください。"),
         ("行が足りない", "下のほうの空いている行を使ってください。行の挿入・削除はしないでください（自動計算の範囲がずれます）。"),
     ]
+    if free:
+        rules.append(("記入例", "在庫リストと今週捨てたもの記録の、うすい灰色の行（「【例】」で始まる行）は記入例（架空）です。"
+                              "入力する行とは分けてあり、並べ替え・合計には入りません。日付は開いた日を基準に自動で決まる例です。"
+                              "見本として残しておいてかまいません。消すときは、行は削除せず中身だけを消してください。"))
     for k, v in rules:
         cell(ws, f"B{r}", k, bold=True, wrap=True)
         cell(ws, f"C{r}", v, wrap=True)
@@ -232,7 +237,10 @@ def sheet_master(wb, name):
     return ws
 
 
-def sheet_inventory(wb, name, master_name=None):
+def sheet_inventory(wb, name, master_name=None, examples=False):
+    """examples=True（無料版）：見出し行の下に記入例（架空）3行を置き、入力行は10行目から。
+    記入例は計算範囲（入力行）の外なので、並べ替え用・棚卸し用・集計に入らない。"""
+    f0, l0 = (10, 89) if examples else (INV_FIRST, INV_LAST)
     ws = wb.create_sheet(name)
     title(ws, "在庫リスト（冷蔵庫・冷凍庫）",
           "買ったもの・いただいたものを1行に1つ書きます。期限の日付は表示を写した目安です。"
@@ -247,17 +255,17 @@ def sheet_inventory(wb, name, master_name=None):
                        "入手方法", "入手元メモ（どこから・誰から）", "金額（円・任意）", "状態",
                        "期限まで日数", "並べ替え用（自動）", "棚卸し用（自動）", "メモ"],
                [5, 18, 10, 11, 11, 11, 9, 12, 18, 10, 11, 9, 8, 8, 20])
-    for r in range(INV_FIRST, INV_LAST + 1):
-        cell(ws, f"A{r}", r - INV_FIRST + 1, border=True, align="center")
+    for r in range(f0, l0 + 1):
+        cell(ws, f"A{r}", r - f0 + 1, border=True, align="center")
         instock = f'AND($B{r}<>"",OR($K{r}="",$K{r}="在庫"))'
         ws[f"L{r}"] = f'=IF(AND({instock},$E{r}<>""),$E{r}-$E$3,"")'
         ws[f"M{r}"] = f'=IF($L{r}="","",$E{r}+ROW()/1000)'
         ws[f"N{r}"] = f'=IF({instock},ROW(),"")'
-    body(ws, INV_FIRST, INV_LAST, "BCDEFGHIJKO", "LMN",
+    body(ws, f0, l0, "BCDEFGHIJKO", "LMN",
          {"D": DATE_FMT, "E": DATE_FMT, "J": YEN_FMT, "L": "0"})
     ws.column_dimensions["M"].hidden = True
     ws.column_dimensions["N"].hidden = True
-    rng = lambda c: f"{c}{INV_FIRST}:{c}{INV_LAST}"
+    rng = lambda c: f"{c}{f0}:{c}{l0}"
     if master_name:
         dv_ref(ws, f"{q(master_name)}!$B${MAS_FIRST}:$B${MAS_LAST}", rng("B"))
     dv_date(ws, rng("D"))
@@ -268,10 +276,56 @@ def sheet_inventory(wb, name, master_name=None):
             prompt="レシート以外で入ったもの（いただきもの・返礼品・家庭菜園）もここで選べます。")
     dv_list(ws, ["在庫", "使い切った", "捨てた"], rng("K"),
             prompt="空欄は「在庫」とみなします。行は消さずに状態を変えてください。")
-    add_cf_days(ws, f"L{INV_FIRST}:L{INV_LAST}", f"L{INV_FIRST}")
+    add_cf_days(ws, f"L{f0}:L{l0}", f"L{f0}")
+    if examples:
+        inventory_examples(ws)
     ws.freeze_panes = "C5"
-    print_setup(ws, f"A1:O{INV_LAST}", landscape=True, title_rows="4:4")
+    print_setup(ws, f"A1:O{l0}", landscape=True, title_rows="4:4")
+    if examples:
+        # 記入例の5行で3ページ目にはみ出さないよう、余白を少し詰めて「横1×縦2ページ」に収める
+        ws.page_setup.fitToHeight = 2
+        ws.page_margins.top = ws.page_margins.bottom = 0.35
+        ws.page_margins.header = ws.page_margins.footer = 0.2
     return ws
+
+
+def ex_row(ws, r, values, fmts):
+    for col, v in values.items():
+        c = cell(ws, f"{col}{r}", v, fill=F_EX, border=True, fmt=fmts.get(col))
+        if col == "A":
+            c.alignment = Alignment(horizontal="center", vertical="center")
+
+
+def ex_heading(ws, r, text, last_col):
+    ws.merge_cells(f"A{r}:{last_col}{r}")
+    cell(ws, f"A{r}", text, bold=True, size=9, fill=F_EX)
+
+
+def inventory_examples(ws):
+    ex_heading(ws, 5, "▼ 記入例（架空）：灰色の3行は見本です。並べ替え用・棚卸し用の計算には入りません。"
+                      "日付は「使う基準日」から自動で決まる例です。", "O")
+    fm = {"D": DATE_FMT, "E": DATE_FMT, "J": YEN_FMT, "L": "0"}
+    rows = [
+        {"A": "例1", "B": "【例】鶏むね肉", "C": "300g", "D": "=$E$3-1", "E": "=$E$3+2", "F": "消費期限",
+         "G": "冷蔵庫", "H": "購入", "I": "Aスーパー（架空）", "J": 398, "K": "在庫",
+         "O": "買った生鮮品の例"},
+        {"A": "例2", "B": "【例】みかん", "C": "6個", "D": "=$E$3-2", "E": None, "F": "表示なし",
+         "G": "冷蔵庫", "H": "いただきもの", "I": "近所の方から（架空）", "J": None, "K": "在庫",
+         "O": "金額・期限は空欄可"},
+        {"A": "例3", "B": "【例】ほうれん草", "C": "1束", "D": "=$E$3-5", "E": "=$E$3-1", "F": "自分の目安",
+         "G": "冷蔵庫", "H": "購入", "I": "Aスーパー（架空）", "J": 158, "K": "使い切った",
+         "O": "使い切ったら状態変更"},
+    ]
+    for i, v in enumerate(rows):
+        r = 6 + i
+        v = dict(v)
+        v["L"] = f'=IF(AND($B{r}<>"",OR($K{r}="",$K{r}="在庫"),$E{r}<>""),$E{r}-$E$3,"")'
+        for col in "MN":
+            v[col] = None
+        ex_row(ws, r, v, fm)
+    add_cf_days(ws, "L6:L8", "L6")
+    ex_heading(ws, 9, "▼ ここから入力してください（No.1〜80）", "O")
+    ws["A9"].fill = F_HEAD
 
 
 def add_cf_days(ws, rng, first):
@@ -478,7 +532,10 @@ def sheet_shopping(wb, name, menu, sea):
     return ws
 
 
-def sheet_waste(wb, name):
+def sheet_waste(wb, name, examples=False):
+    """examples=True（無料版）：見出し行の下に記入例（架空）2行を置き、入力行は18行目から。
+    記入例は集計範囲の外なので、週合計・月合計・理由別に入らない。"""
+    f0, l0 = (18, 117) if examples else (WASTE_FIRST, WASTE_LAST)
     ws = wb.create_sheet(name)
     cell(ws, "A1", "今週捨てたもの記録", bold=True, size=14)
     ws.merge_cells("A2:G2")
@@ -488,9 +545,9 @@ def sheet_waste(wb, name):
     ws.row_dimensions[2].height = 30
     for col, w in zip("ABCDEFG", [5, 12, 20, 12, 12, 12, 28]):
         ws.column_dimensions[col].width = w
-    W = f"$B${WASTE_FIRST}:$B${WASTE_LAST}"
-    E = f"$E${WASTE_FIRST}:$E${WASTE_LAST}"
-    F = f"$F${WASTE_FIRST}:$F${WASTE_LAST}"
+    W = f"$B${f0}:$B${l0}"
+    E = f"$E${f0}:$E${l0}"
+    F = f"$F${f0}:$F${l0}"
     # H4＝集計に使う週の始まり、H5＝集計に使う月の1日（H列は非表示の補助）
     ws["H4"] = '=IF(C4="",TODAY()-WEEKDAY(TODAY(),2)+1,C4)'
     ws["H5"] = '=IF(OR(C5="",D5=""),DATE(YEAR(TODAY()),MONTH(TODAY()),1),DATE(C5,D5,1))'
@@ -528,13 +585,23 @@ def sheet_waste(wb, name):
         cell(ws, f"D{r}", f'=SUMIFS({E},{W},">="&{mstart},{W},"<"&{mend},{F},B{r})',
              fill=F_AUTO, border=True, fmt=YEN_FMT)
     header_row(ws, 13, ["No", "日付", "捨てた物", "量の目安", "金額（円）", "理由", "メモ"])
-    for r in range(WASTE_FIRST, WASTE_LAST + 1):
-        cell(ws, f"A{r}", r - WASTE_FIRST + 1, border=True, align="center")
-    body(ws, WASTE_FIRST, WASTE_LAST, "BCDEFG", "", {"B": DATE_FMT, "E": YEN_FMT})
-    dv_date(ws, f"B{WASTE_FIRST}:B{WASTE_LAST}")
-    dv_list(ws, ["期限切れ", "余った", "傷んだ"], f"F{WASTE_FIRST}:F{WASTE_LAST}")
+    for r in range(f0, l0 + 1):
+        cell(ws, f"A{r}", r - f0 + 1, border=True, align="center")
+    body(ws, f0, l0, "BCDEFG", "", {"B": DATE_FMT, "E": YEN_FMT})
+    dv_date(ws, f"B{f0}:B{l0}")
+    dv_list(ws, ["期限切れ", "余った", "傷んだ"], f"F{f0}:F{l0}")
+    if examples:
+        ex_heading(ws, 14, "▼ 記入例（架空）：灰色の2行は見本です。週合計・月合計・理由別の集計には入りません。"
+                           "日付は開いた日から自動で決まる例です。", "G")
+        fm = {"B": DATE_FMT, "E": YEN_FMT}
+        ex_row(ws, 15, {"A": "例1", "B": "=TODAY()-1", "C": "【例】もやし", "D": "1袋", "E": 38, "F": "傷んだ",
+                        "G": "自分が払った金額を書く"}, fm)
+        ex_row(ws, 16, {"A": "例2", "B": "=TODAY()-3", "C": "【例】ヨーグルト", "D": "1個", "E": 40, "F": "期限切れ",
+                        "G": "158円の4個入りの1個分"}, fm)
+        ex_heading(ws, 17, "▼ ここから入力してください（No.1〜100）", "G")
+        ws["A17"].fill = F_HEAD
     ws.freeze_panes = "A14"
-    print_setup(ws, f"A1:G{WASTE_LAST}", title_rows="13:13")
+    print_setup(ws, f"A1:G{l0}", title_rows="13:13")
     return ws
 
 
@@ -794,8 +861,8 @@ def build_free():
     wb.remove(wb.active)
     n = FREE_NAMES
     sheet_intro(wb, n[0], free=True, names=n)
-    sheet_inventory(wb, n[1])
-    sheet_waste(wb, n[2])
+    sheet_inventory(wb, n[1], examples=True)
+    sheet_waste(wb, n[2], examples=True)
     wb.active = 0
     return wb
 
@@ -805,6 +872,8 @@ if __name__ == "__main__":
     test = "--test" in sys.argv
     if test:
         build_paid(test=True).save(out / "01_冷蔵庫記録シート_点検入力版.xlsx")
+    elif "--free-only" in sys.argv:
+        build_free().save(out / "無料版_冷蔵庫記録シート_簡易版.xlsx")
     else:
         build_paid().save(out / "01_冷蔵庫記録シート.xlsx")
         build_free().save(out / "無料版_冷蔵庫記録シート_簡易版.xlsx")
