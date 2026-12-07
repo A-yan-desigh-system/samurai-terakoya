@@ -148,27 +148,35 @@ def sheet_intro(wb, name, free=False, names=None):
     kind = "無料版（簡易版）" if free else ""
     cell(ws, "A1", f"【商品名：未決定】 冷蔵庫記録シート{kind}　はじめに", bold=True, size=14)
     r = 3
+    if free:
+        cell(ws, f"A{r}", "■ このシートですること", bold=True, size=11); r += 1
+        for t in ["買ったもの・いただいたものを「在庫リスト」に書き、捨ててしまったものを「今週捨てたもの記録」に書きます。",
+                  "期限の日付までの日数と、週ごと・月ごとの合計は、自動で計算されます。"]:
+            cell(ws, f"B{r}", t); r += 1
+        r += 1
     cell(ws, f"A{r}", "■ 色の見分け方（凡例）", bold=True, size=11); r += 1
-    cell(ws, f"B{r}", "", fill=F_INPUT, border=True)
-    cell(ws, f"C{r}", "うすい黄色：あなたが入力するセル"); r += 1
-    cell(ws, f"B{r}", "", fill=F_AUTO, border=True)
-    cell(ws, f"C{r}", "うすい青色：自動で計算・表示されるセル（入力しないでください。数式が消えます）"); r += 1
-    cell(ws, f"B{r}", "", fill=F_HEAD, border=True)
-    cell(ws, f"C{r}", "うすい緑色：見出し"); r += 1
-    cell(ws, f"B{r}", "", fill=F_NEAR, border=True)
-    cell(ws, f"C{r}", "うすいオレンジ：期限の日付まで2日以内（あなたが書いた日付から計算した目安です）"); r += 1
-    cell(ws, f"B{r}", "", fill=F_PAST, border=True)
-    cell(ws, f"C{r}", "濃いオレンジ：期限の日付を過ぎている（日付の事実だけを示します）"); r += 2
+    for label, fill, text in [
+            ("入力", F_INPUT, "うすい黄色：あなたが入力するセル"),
+            ("自動計算", F_AUTO, "うすい青色：自動で計算・表示されるセル（入力しないでください。数式が消えます）"),
+            ("見出し", F_HEAD, "うすい緑色：見出し"),
+            ("2日以内", F_NEAR, "うすいオレンジ：期限の日付まで2日以内（あなたが書いた日付から計算した目安です）"),
+            ("過ぎている", F_PAST, "濃いオレンジ：期限の日付を過ぎている（日付の事実だけを示します）")]:
+        cell(ws, f"B{r}", label, fill=fill, border=True, align="center")
+        cell(ws, f"C{r}", text); r += 1
+    r += 1
 
     cell(ws, f"A{r}", "■ 入力のルール", bold=True, size=11); r += 1
     rules = [
         ("日付", "2026/12/7 のように「年/月/日」で入れます。"),
+        ("量の目安", "目安でかまいません（「1パック」「半分くらい」のような書き方で大丈夫です）。"),
         ("材料名", "毎回同じ書き方にします（例：「たまご」と「卵」を混ぜない）。"
                   + ("" if free else "「2_材料マスタ」に書いた名前を使うと、在庫あり／なしの照合がずれません。")),
         ("期限の日付", "袋や箱に書いてある日付をそのまま写します。表示がない野菜などは「自分の目安」として書けます。空欄でもかまいません。"),
         ("保存場所", "冷蔵庫・冷凍庫のどちらかを選びます（常温のものは" + ("調味料リストだけで扱います）。" if not free else "この簡易版では扱いません）。")),
         ("状態", "空欄は「在庫」とみなします。使い切ったら「使い切った」、捨てたら「捨てた」を選び、行は消さずに残します。"),
         ("金額", "自分が払った金額を書きます（任意）。いただきものなどは空欄でかまいません。"),
+        ("週・月の合計", "「今週捨てたもの記録」の集計する日付を空欄にしておくと、今週（月曜はじまり）と今月を自動で集計します。"
+                       "過去の週・月を見たいときだけ、日付や年・月を入れてください。"),
         ("行が足りない", "下のほうの空いている行を使ってください。行の挿入・削除はしないでください（自動計算の範囲がずれます）。"),
     ]
     for k, v in rules:
@@ -483,34 +491,41 @@ def sheet_waste(wb, name):
     W = f"$B${WASTE_FIRST}:$B${WASTE_LAST}"
     E = f"$E${WASTE_FIRST}:$E${WASTE_LAST}"
     F = f"$F${WASTE_FIRST}:$F${WASTE_LAST}"
-    cell(ws, "A4", "集計する週の始まりの日", bold=True, wrap=True)
+    # H4＝集計に使う週の始まり、H5＝集計に使う月の1日（H列は非表示の補助）
+    ws["H4"] = '=IF(C4="",TODAY()-WEEKDAY(TODAY(),2)+1,C4)'
+    ws["H5"] = '=IF(OR(C5="",D5=""),DATE(YEAR(TODAY()),MONTH(TODAY()),1),DATE(C5,D5,1))'
+    ws["H4"].number_format = ws["H5"].number_format = DATE_FMT
+    ws.column_dimensions["H"].hidden = True
+    cell(ws, "A4", "集計する週の始まりの日（空欄なら今週）", bold=True, wrap=True)
     ws.merge_cells("A4:B4")
+    ws.row_dimensions[4].height = 28
     cell(ws, "C4", None, fill=F_INPUT, fmt=DATE_FMT, border=True)
-    cell(ws, "D4", '=IF(C4="","","〜 "&TEXT(C4+6,"m/d"))', fill=F_AUTO, border=True)
+    cell(ws, "D4", '=TEXT($H$4,"m/d")&"〜"&TEXT($H$4+6,"m/d")', fill=F_AUTO, border=True)
     cell(ws, "E4", "週合計（円）", bold=True, align="right")
-    cell(ws, "F4", f'=IF(C4="","",SUMIFS({E},{W},">="&C4,{W},"<"&(C4+7)))', fill=F_AUTO, fmt=YEN_FMT, border=True)
-    cell(ws, "G4", f'=IF(C4="","",COUNTIFS({W},">="&C4,{W},"<"&(C4+7))&"件")', fill=F_AUTO, border=True)
-    cell(ws, "A5", "集計する月（年・月）", bold=True)
+    cell(ws, "F4", f'=SUMIFS({E},{W},">="&$H$4,{W},"<"&($H$4+7))', fill=F_AUTO, fmt=YEN_FMT, border=True)
+    cell(ws, "G4", f'=COUNTIFS({W},">="&$H$4,{W},"<"&($H$4+7))&"件"', fill=F_AUTO, border=True)
+    cell(ws, "A5", "集計する月（空欄なら今月）", bold=True, wrap=True)
     ws.merge_cells("A5:B5")
+    ws.row_dimensions[5].height = 28
     cell(ws, "C5", None, fill=F_INPUT, fmt="0\"年\"", border=True)
     cell(ws, "D5", None, fill=F_INPUT, fmt="0\"月\"", border=True)
     cell(ws, "E5", "月合計（円）", bold=True, align="right")
-    mstart = "DATE($C$5,$D$5,1)"
-    mend = "DATE($C$5,$D$5+1,1)"
-    cell(ws, "F5", f'=IF(OR(C5="",D5=""),"",SUMIFS({E},{W},">="&{mstart},{W},"<"&{mend}))',
-         fill=F_AUTO, fmt=YEN_FMT, border=True)
-    cell(ws, "G5", f'=IF(OR(C5="",D5=""),"",COUNTIFS({W},">="&{mstart},{W},"<"&{mend})&"件")',
-         fill=F_AUTO, border=True)
-    cell(ws, "A6", "週・月の合計は、下の表の「日付」と「金額」から自動で計算します。", size=9)
+    mstart = "$H$5"
+    mend = "DATE(YEAR($H$5),MONTH($H$5)+1,1)"
+    cell(ws, "F5", f'=SUMIFS({E},{W},">="&{mstart},{W},"<"&{mend})', fill=F_AUTO, fmt=YEN_FMT, border=True)
+    cell(ws, "G5", f'=COUNTIFS({W},">="&{mstart},{W},"<"&{mend})&"件"', fill=F_AUTO, border=True)
+    ws.merge_cells("A6:G6")
+    cell(ws, "A6", '="集計中："&TEXT($H$4,"m/d")&"〜"&TEXT($H$4+6,"m/d")&" の週／"&YEAR($H$5)&"年"&MONTH($H$5)&"月'
+                   '（日付や年・月を入れると、過去の週・月も見られます。年と月は両方入れてください）"', size=9, fill=F_AUTO)
 
-    cell(ws, "A7", "理由別（集計する月）", bold=True, size=11)
+    cell(ws, "A7", "理由別（集計中の月）", bold=True, size=11)
     header_row(ws, 8, ["", "理由", "件数", "金額（円）"])
     for i, reason in enumerate(["期限切れ", "余った", "傷んだ"]):
         r = 9 + i
         cell(ws, f"B{r}", reason, border=True)
-        cell(ws, f"C{r}", f'=IF(OR($C$5="",$D$5=""),"",COUNTIFS({W},">="&{mstart},{W},"<"&{mend},{F},B{r}))',
+        cell(ws, f"C{r}", f'=COUNTIFS({W},">="&{mstart},{W},"<"&{mend},{F},B{r})',
              fill=F_AUTO, border=True)
-        cell(ws, f"D{r}", f'=IF(OR($C$5="",$D$5=""),"",SUMIFS({E},{W},">="&{mstart},{W},"<"&{mend},{F},B{r}))',
+        cell(ws, f"D{r}", f'=SUMIFS({E},{W},">="&{mstart},{W},"<"&{mend},{F},B{r})',
              fill=F_AUTO, border=True, fmt=YEN_FMT)
     header_row(ws, 13, ["No", "日付", "捨てた物", "量の目安", "金額（円）", "理由", "メモ"])
     for r in range(WASTE_FIRST, WASTE_LAST + 1):
