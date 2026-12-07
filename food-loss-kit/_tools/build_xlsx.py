@@ -34,13 +34,15 @@ SAFETY = ("期限の日付は目安として表示しているだけで、食べ
           "迷ったら食べないでください。公的な情報と原材料表示・期限表示を、ご自身で確認してください。")
 
 # 在庫リストの行数など
-INV_FIRST, INV_LAST = 5, 84          # 80行
+INV_FIRST, INV_LAST = 5, 204         # 200行
 SEA_FIRST, SEA_LAST = 5, 44          # 40行
 MAS_FIRST, MAS_LAST = 5, 54          # 50行
-WASTE_FIRST, WASTE_LAST = 14, 113    # 100行
+WASTE_FIRST, WASTE_LAST = 14, 213    # 200行
 MENU_DAY_FIRST = 7                   # 7日分 7..13
 MAT_FIRST, MAT_LAST = 25, 54         # 献立の材料 30行
-CHK_FIRST, CHK_LAST = 7, 86          # 棚卸し 80行
+CHK_FIRST, CHK_LAST = 7, 106         # 棚卸し 100行（在庫が100件を超えたら注意表示）
+SORT_N = 100                         # 期限が近い順に表示する件数
+F_FIXED = PatternFill("solid", fgColor="FFC7CE")  # 基準日を固定しているときの目印
 
 
 def q(name):
@@ -170,15 +172,22 @@ def sheet_intro(wb, name, free=False, names=None):
     rules = [
         ("日付", "2026/12/7 のように「年/月/日」で入れます。"),
         ("量の目安", "目安でかまいません（「1パック」「半分くらい」のような書き方で大丈夫です）。"),
-        ("材料名", "毎回同じ書き方にします（例：「たまご」と「卵」を混ぜない）。"
+        ("一部を使った", "量の目安を書き換えます（例：ヨーグルト「4個」→「2個」）。状態は「在庫」のままです。"
+                        "捨てた分があれば、「今週捨てたもの記録」にも1行書きます。"),
+        ("材料名", "毎回同じ書き方にします（例：「たまご」と「卵」を混ぜない）。家族で書き方を決めておくと、ゆれにくくなります（例：卵、鶏もも肉）。"
                   + ("" if free else "「2_材料マスタ」に書いた名前を使うと、在庫あり／なしの照合がずれません。")),
-        ("期限の日付", "袋や箱に書いてある日付をそのまま写します。表示がない野菜などは「自分の目安」として書けます。空欄でもかまいません。"),
+        ("期限の日付", "袋や箱に書いてある日付をそのまま写します。表示がない野菜などは、「自分の目安」として日付を入れるのがおすすめです"
+                      "（日付がないと、期限まで日数と色が出ません）。入れなくてもかまいません。"),
         ("保存場所", "冷蔵庫・冷凍庫のどちらかを選びます（常温のものは" + ("調味料リストだけで扱います）。" if not free else "この簡易版では扱いません）。")),
-        ("状態", "空欄は「在庫」とみなします。使い切ったら「使い切った」、捨てたら「捨てた」を選び、行は消さずに残します。"),
-        ("金額", "自分が払った金額を書きます（任意）。いただきものなどは空欄でかまいません。"),
+        ("状態", "空欄は「在庫」とみなします。使い切ったら「使い切った」、捨てたら「捨てた」を選びます。行の削除はしません（中身を消して使い回すのはかまいません。「行の上限」を参照）。"),
+        ("金額", "自分が払った金額を書きます（任意）。いただきものや、金額がわからない捨てたもの（キャベツの外葉など）は空欄でかまいません。合計は、書いた分だけの合計です。"),
+        ("基準日", "在庫リストの基準日は、過去の日で見直したいときだけ入れます。入っている間は、ピンク色で「基準日が固定されています」と表示されます。見終わったら空欄に戻してください。"),
         ("週・月の合計", "「今週捨てたもの記録」の集計する日付を空欄にしておくと、今週（月曜はじまり）と今月を自動で集計します。"
                        "過去の週・月を見たいときだけ、日付や年・月を入れてください。"),
-        ("行が足りない", "下のほうの空いている行を使ってください。行の挿入・削除はしないでください（自動計算の範囲がずれます）。"),
+        ("行の上限", "入力できるのは、在庫リスト・今週捨てたもの記録ともNo.1〜200の行までです（それより下に書いても計算されません）。"
+                    "在庫リストの「使い切った」「捨てた」の行は、週1回の棚卸しのときに中身を消して、空き行として使い回してかまいません"
+                    "（捨てたものは「今週捨てたもの記録」に残るので、合計は変わりません）。行の挿入・削除はしないでください（自動計算の範囲がずれます）。"
+                    "買った記録を残したいときは、月ごとにファイルをコピーしてください。"),
     ]
     if free:
         rules.append(("記入例", "在庫リストと今週捨てたもの記録の、うすい灰色の行（「【例】」で始まる行）は記入例（架空）です。"
@@ -187,7 +196,7 @@ def sheet_intro(wb, name, free=False, names=None):
     for k, v in rules:
         cell(ws, f"B{r}", k, bold=True, wrap=True)
         cell(ws, f"C{r}", v, wrap=True)
-        ws.row_dimensions[r].height = 30
+        ws.row_dimensions[r].height = 30 if len(v) <= 80 else (45 if len(v) <= 130 else 75)
         r += 1
     r += 1
 
@@ -209,13 +218,14 @@ def sheet_intro(wb, name, free=False, names=None):
     notes.append(("動作環境", "計算の確認はLibreOfficeで行っています。Microsoft Excel・Googleスプレッドシート・"
                            "スマートフォンでの動作は未確認です。マクロは入っていません。"))
     if free:
-        notes.append(("この簡易版", "在庫リストと今週捨てたもの記録だけが入っています。シートの列の並びは製品版と同じです。"))
+        notes.append(("この簡易版", "在庫リストと今週捨てたもの記録だけが入っています。シートの列の並びは製品版と同じです。"
+                                 "期限が近い順に自動で並べる画面、材料マスタ、献立表・買い物リストは製品版にあります。"))
     for k, v in notes:
         cell(ws, f"B{r}", k, bold=True, wrap=True)
         cell(ws, f"C{r}", v, wrap=True)
         ws.row_dimensions[r].height = 45
         r += 1
-    print_setup(ws, f"A1:C{r}")
+    print_setup(ws, f"A1:C{r}", one_page=True)
     return ws
 
 
@@ -240,7 +250,7 @@ def sheet_master(wb, name):
 def sheet_inventory(wb, name, master_name=None, examples=False):
     """examples=True（無料版）：見出し行の下に記入例（架空）3行を置き、入力行は10行目から。
     記入例は計算範囲（入力行）の外なので、並べ替え用・棚卸し用・集計に入らない。"""
-    f0, l0 = (10, 89) if examples else (INV_FIRST, INV_LAST)
+    f0, l0 = (10, 209) if examples else (INV_FIRST, INV_LAST)
     ws = wb.create_sheet(name)
     title(ws, "在庫リスト（冷蔵庫・冷凍庫）",
           "買ったもの・いただいたものを1行に1つ書きます。期限の日付は表示を写した目安です。"
@@ -250,7 +260,10 @@ def sheet_inventory(wb, name, master_name=None, examples=False):
     cell(ws, "C3", None, fill=F_INPUT, fmt=DATE_FMT, border=True)
     cell(ws, "D3", "使う基準日", bold=True, align="right")
     cell(ws, "E3", '=IF(C3="",TODAY(),C3)', fill=F_AUTO, fmt=DATE_FMT, border=True)
-    cell(ws, "F3", "←「期限まで日数」はこの日から数えます", size=9)
+    cell(ws, "F3", '=IF(C3="","←「期限まで日数」はこの日（今日）から数えます",'
+                   '"※基準日が固定されています。空欄に戻すと今日に戻ります")', size=9)
+    for ref in ("E3", "F3"):
+        ws.conditional_formatting.add(ref, FormulaRule(formula=['$C$3<>""'], fill=F_FIXED))
     header_row(ws, 4, ["No", "材料名", "量の目安", "入った日", "期限の日付", "期限の種類", "保存場所",
                        "入手方法", "入手元メモ（どこから・誰から）", "金額（円・任意）", "状態",
                        "期限まで日数", "並べ替え用（自動）", "棚卸し用（自動）", "メモ"],
@@ -281,11 +294,6 @@ def sheet_inventory(wb, name, master_name=None, examples=False):
         inventory_examples(ws)
     ws.freeze_panes = "C5"
     print_setup(ws, f"A1:O{l0}", landscape=True, title_rows="4:4")
-    if examples:
-        # 記入例の5行で3ページ目にはみ出さないよう、余白を少し詰めて「横1×縦2ページ」に収める
-        ws.page_setup.fitToHeight = 2
-        ws.page_margins.top = ws.page_margins.bottom = 0.35
-        ws.page_margins.header = ws.page_margins.footer = 0.2
     return ws
 
 
@@ -324,13 +332,17 @@ def inventory_examples(ws):
             v[col] = None
         ex_row(ws, r, v, fm)
     add_cf_days(ws, "L6:L8", "L6")
-    ex_heading(ws, 9, "▼ ここから入力してください（No.1〜80）", "O")
+    ex_heading(ws, 9, "▼ ここから入力してください（No.1〜200。この範囲の外に書くと計算されません）", "O")
     ws["A9"].fill = F_HEAD
 
 
 def add_cf_days(ws, rng, first):
     ws.conditional_formatting.add(rng, FormulaRule(formula=[f'AND({first}<>"",{first}<0)'], fill=F_PAST))
     ws.conditional_formatting.add(rng, FormulaRule(formula=[f'AND({first}<>"",{first}<=2)'], fill=F_NEAR))
+
+
+def warn_fixed_base(ws, ref, inv):
+    ws.conditional_formatting.add(ref, FormulaRule(formula=[f'{q(inv)}!$C$3<>""'], fill=F_FIXED))
 
 
 def sheet_sorted(wb, name, inv):
@@ -345,12 +357,17 @@ def sheet_sorted(wb, name, inv):
          fill=F_AUTO, border=True, fmt='0"件"')
     cell(ws, "G3", "基準日", bold=True, align="right")
     cell(ws, "H3", f"={I}!$E$3", fill=F_AUTO, fmt=DATE_FMT, border=True)
+    warn_fixed_base(ws, "H3", inv)
     header_row(ws, 5, ["順番", "材料名", "量の目安", "期限の日付", "期限の種類", "期限まで日数",
                        "保存場所", "日付の目安", "行（自動）"],
                [6, 20, 11, 12, 11, 9, 9, 24, 6])
     keys = f"{I}!$M${INV_FIRST}:$M${INV_LAST}"
     first = 6
-    for n in range(1, INV_LAST - INV_FIRST + 2):
+    ws.merge_cells("A4:H4")
+    cell(ws, "A4", f'=IF(COUNT({keys})>{SORT_N},"※期限の日付がある在庫が{SORT_N}件を超えています。'
+                   f'{SORT_N+1}件目からはこの一覧に出ません。使い切った・捨てた行の中身を消してください","")',
+         size=9, bold=True, color="C00000")
+    for n in range(1, SORT_N + 1):
         r = first + n - 1
         cell(ws, f"A{r}", n, border=True, align="center")
         ws[f"I{r}"] = f'=IFERROR(MATCH(SMALL({keys},A{r}),{keys},0),"")'
@@ -366,7 +383,7 @@ def sheet_sorted(wb, name, inv):
         ws[f"G{r}"] = pick("G")
         ws[f"H{r}"] = (f'=IF(F{r}="","",IF(F{r}<0,"期限の日付を過ぎています",'
                        f'IF(F{r}<=2,"期限の日付まで2日以内","")))')
-    last = first + INV_LAST - INV_FIRST
+    last = first + SORT_N - 1
     body(ws, first, last, "", "BCDEFGHI", {"D": DATE_FMT, "F": "0"})
     ws.column_dimensions["I"].hidden = True
     add_cf_days(ws, f"F{first}:F{last}", f"F{first}")
@@ -535,7 +552,7 @@ def sheet_shopping(wb, name, menu, sea):
 def sheet_waste(wb, name, examples=False):
     """examples=True（無料版）：見出し行の下に記入例（架空）2行を置き、入力行は18行目から。
     記入例は集計範囲の外なので、週合計・月合計・理由別に入らない。"""
-    f0, l0 = (18, 117) if examples else (WASTE_FIRST, WASTE_LAST)
+    f0, l0 = (18, 217) if examples else (WASTE_FIRST, WASTE_LAST)
     ws = wb.create_sheet(name)
     cell(ws, "A1", "今週捨てたもの記録", bold=True, size=14)
     ws.merge_cells("A2:G2")
@@ -594,11 +611,11 @@ def sheet_waste(wb, name, examples=False):
         ex_heading(ws, 14, "▼ 記入例（架空）：灰色の2行は見本です。週合計・月合計・理由別の集計には入りません。"
                            "日付は開いた日から自動で決まる例です。", "G")
         fm = {"B": DATE_FMT, "E": YEN_FMT}
-        ex_row(ws, 15, {"A": "例1", "B": "=TODAY()-1", "C": "【例】もやし", "D": "1袋", "E": 38, "F": "傷んだ",
-                        "G": "自分が払った金額を書く"}, fm)
-        ex_row(ws, 16, {"A": "例2", "B": "=TODAY()-3", "C": "【例】ヨーグルト", "D": "1個", "E": 40, "F": "期限切れ",
+        ex_row(ws, 15, {"A": "例1", "B": "=TODAY()-1", "C": "【例】ヨーグルト", "D": "1個", "E": 40, "F": "期限切れ",
                         "G": "158円の4個入りの1個分"}, fm)
-        ex_heading(ws, 17, "▼ ここから入力してください（No.1〜100）", "G")
+        ex_row(ws, 16, {"A": "例2", "B": "=TODAY()-3", "C": "【例】キャベツの外葉", "D": "数枚", "E": None, "F": "傷んだ",
+                        "G": "金額がわからなければ空欄"}, fm)
+        ex_heading(ws, 17, "▼ ここから入力してください（No.1〜200。この範囲の外に書くと集計されません）", "G")
         ws["A17"].fill = F_HEAD
     ws.freeze_panes = "A14"
     print_setup(ws, f"A1:G{l0}", title_rows="13:13")
@@ -622,6 +639,11 @@ def sheet_check(wb, name, inv):
          fill=F_AUTO, border=True, fmt='0"件"')
     cell(ws, "D4", "直した", bold=True, align="right")
     cell(ws, "E4", f'=COUNTIF(G{CHK_FIRST}:G{CHK_LAST},"○")&"件"', fill=F_AUTO, border=True)
+    ws.merge_cells("A5:H5")
+    n_chk = CHK_LAST - CHK_FIRST + 1
+    cell(ws, "A5", f'=IF(COUNT({I}!$N${INV_FIRST}:$N${INV_LAST})>{n_chk},"※在庫が{n_chk}件を超えています。'
+                   f'{n_chk+1}件目からはこの一覧に出ません。使い切った・捨てた行の中身を消してください","")',
+         size=9, bold=True, color="C00000")
     header_row(ws, 6, ["No", "材料名（自動）", "記録の量の目安", "保存場所", "期限の日付", "実物は？",
                        "在庫リストを直した", "メモ", "行（自動）"],
                [5, 20, 12, 9, 11, 12, 10, 22, 6])
