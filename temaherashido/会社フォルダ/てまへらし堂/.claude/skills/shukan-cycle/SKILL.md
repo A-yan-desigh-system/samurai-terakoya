@@ -25,7 +25,7 @@ description: 週の予定に沿って、今日やることを社長室が案内�
 | /seisaku | ⑤制作部 | 製品にする |
 | /homu-check | ⑥法務・品質チェック部 | チェック・土曜のループ |
 | /hasshin | ⑦発信・宣伝部 | 発信の下書き |
-| /stores-unei | ⑧STORES運営 | 出品準備・購入者対応 |
+| /stores-unei | ⑧販売運営（note） | 出品準備・購入者対応 |
 | /kaitei | ⑧→⑤→⑥ | 販売中の商品を直す |
 | /shukan-houkoku | ⑨経理・週次報告 | 日曜レポート |
 | /rireki | 社長室 | 決定ログに残す |

@@ -1,10 +1,10 @@
 ---
 name: stores-unei
-description: STORES運営の仕事。出品文案・FAQ・購入者対応の文案・販売終了の手順。「出品の準備」「FAQ」「購入者から連絡」で使う。
+description: 販売運営（note）の仕事。出品文案・FAQ・購入者対応の文案・販売終了の手順。「出品の準備」「FAQ」「購入者から連絡」で使う。
 ---
-# /stores-unei STORES運営
+# /stores-unei 販売運営（note）
 
-担当：⑧STORES運営（.claude/agents/stores-unei.md のルールに従う）
+担当：⑧販売運営（note）（.claude/agents/stores-unei.md のルールに従う）
 
 書き換える前に、対象ファイルを 99_記録/バックアップ/日付_内容/ にコピーする（決定ログへの追記も含む）。
 
