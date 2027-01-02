@@ -19,9 +19,15 @@ buf=io.StringIO(); w=csv.writer(buf,lineterminator="\r\n")
 w.writerow(["ファイル名","版（最後のコミット）","更新日","バイト数","SHA-256"]); w.writerows(rows)
 with zipfile.ZipFile("てまへらし堂.zip","w",zipfile.ZIP_DEFLATED) as z:
     for fp in files: z.write(fp,os.path.relpath(fp,base))
-    z.writestr("てまへらし堂_目録.csv","\ufeff"+buf.getvalue())
-n=len(files)+1; size=os.path.getsize("てまへらし堂.zip")
-print(f"本社受付用 てまへらし堂.zip：{n}ファイル（目録を含む）・{size}バイト・SHA-256 {hashlib.sha256(open('てまへらし堂.zip','rb').read()).hexdigest()}")
+    mk="\ufeff"+buf.getvalue()+"\r\n（この目録は目録自身を含まない。目録自身のSHA-256は日曜レポートに書く）\r\n"
+    z.writestr("てまへらし堂/目録.csv",mk)
+# 読み直して確かめる
+z=zipfile.ZipFile("てまへらし堂.zip"); names=z.namelist()
+tops=sorted({n.split("/")[0] for n in names})
+ok=sum(1 for r in rows if hashlib.sha256(z.read(r[0])).hexdigest()==r[4]); ng=len(rows)-ok
+mh=hashlib.sha256(z.read("てまへらし堂/目録.csv")).hexdigest()
+size=os.path.getsize("てまへらし堂.zip")
+print(f"ZIPファイル名：てまへらし堂.zip／最上位フォルダ：{'・'.join(tops)}／ファイル数：{len(names)}（目録1＋会社フォルダ{len(rows)}）／容量：{size}バイト（約{size/1e6:.2f}MB）／目録の行数：{len(rows)}（見出しを除く・目録自身を含まない）／ハッシュ一致：{ok}件・不一致：{ng}件／目録自身のSHA-256：{mh}")
 if "--backup" in sys.argv:
     with zipfile.ZipFile("てまへらし堂_バックアップ.zip","w",zipfile.ZIP_DEFLATED) as z:
         k=0
