@@ -19,7 +19,7 @@ buf=io.StringIO(); w=csv.writer(buf,lineterminator="\r\n")
 w.writerow(["ファイル名","版（最後のコミット）","更新日","バイト数","SHA-256"]); w.writerows(rows)
 with zipfile.ZipFile("てまへらし堂.zip","w",zipfile.ZIP_DEFLATED) as z:
     for fp in files: z.write(fp,os.path.relpath(fp,base))
-    mk="\ufeff"+buf.getvalue()+"\r\n（この目録は目録自身を含まない。目録自身のSHA-256は日曜レポートに書く）\r\n"
+    mk="\ufeff"+buf.getvalue()+"\r\n（この目録は目録自身を含まない。目録自身のハッシュ値は、社長への報告（チャット）に書く。レポートに書くと目録とレポートが互いに変わり続けるため）\r\n"
     z.writestr("てまへらし堂/目録.csv",mk)
 # 読み直して確かめる
 z=zipfile.ZipFile("てまへらし堂.zip"); names=z.namelist()
